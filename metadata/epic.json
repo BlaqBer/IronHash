@@ -1,0 +1,11 @@
+{
+  "name": "Objeto Épico",
+  "description": "Objeto épico forjado en IronHash. Su rareza la decidió Chainlink VRF al forjarlo.",
+  "image": "ipfs://bafybeicjwt23iiczfr3n2dgjsocwu46hxxwatm2r543sd2fhwgpxgdfgc4/epico.png",
+  "attributes": [
+    {
+      "trait_type": "Rarity",
+      "value": "Epic"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "Objeto Común",
+  "description": "Objeto común forjado en IronHash. Su rareza la decidió Chainlink VRF al forjarlo.",
+  "image": "ipfs://bafybeicjwt23iiczfr3n2dgjsocwu46hxxwatm2r543sd2fhwgpxgdfgc4/comun.png",
+  "attributes": [
+    {
+      "trait_type": "Rarity",
+      "value": "Common"
+    }
+  ]
+}

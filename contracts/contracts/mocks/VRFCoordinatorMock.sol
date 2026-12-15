@@ -9,4 +9,11 @@ contract VRFCoordinatorMock is VRFCoordinatorV2_5Mock {
     constructor(uint96 baseFee, uint96 gasPrice, int256 weiPerUnitLink)
         VRFCoordinatorV2_5Mock(baseFee, gasPrice, weiPerUnitLink)
     {}
+
+    /// @dev Mirrors VRFCoordinatorV2_5.s_requestCommitments, which the Chainlink mock lacks:
+    ///      non-zero while a request is pending, zero once it is fulfilled (even when the
+    ///      consumer's callback reverted) or if it never existed.
+    function s_requestCommitments(uint256 requestId) external view returns (bytes32) {
+        return s_requests[requestId].subId == 0 ? bytes32(0) : bytes32(uint256(1));
+    }
 }

@@ -1,5 +1,8 @@
 import { buildModule } from "@nomicfoundation/hardhat-ignition/modules";
 
+// v1 only (deployment id ironhash-marketplace). The current Marketplace is deployed by
+// IronHashV2.ts; this module still points at the retired v1 IronHashItems.
+//
 // Deploys only the Marketplace. RuneToken and IronHashItems are already deployed
 // on Sepolia (see deployments.md), so their addresses are reused here.
 // The treasury defaults to the deployer account (Ignition account 0) because
