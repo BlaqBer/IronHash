@@ -3,8 +3,8 @@ import type { ContractEventPayload, DeferredTopicFilter, EventLog } from "ethers
 import { ADDRESSES, DEPLOY_BLOCK } from "../config";
 import { useWallet, type Contracts } from "../lib/wallet";
 import { useTxLog } from "../lib/txlog";
-import { formatRune } from "../lib/format";
-import { loadItemView, queryRecentFilter, type ItemView } from "../lib/data";
+import { formatDuration, formatRune } from "../lib/format";
+import { fetchOwnedIds, loadItemView, queryRecentFilter, type ItemView } from "../lib/data";
 import { RARITY_KEY, type Rarity } from "../lib/rarity";
 import { ItemThumb, RarityText, TxLink, asset, itemName } from "../ui";
 
@@ -52,6 +52,7 @@ export function Forge({ onPendingChange }: { onPendingChange?: (pending: boolean
   const [approveHash, setApproveHash] = useState<string | null>(null);
   const [forgeHash, setForgeHash] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const [result, setResult] = useState<Revealed | null>(null);
   const [cost, setCost] = useState<bigint | null>(null);
   const [allowance, setAllowance] = useState<bigint | null>(null);
@@ -112,6 +113,18 @@ export function Forge({ onPendingChange }: { onPendingChange?: (pending: boolean
   const waiting = pending && !result;
   useEffect(() => onPendingChange?.(waiting), [waiting, onPendingChange]);
 
+  useEffect(() => {
+    if (!waiting) {
+      setElapsedSec(0);
+      return;
+    }
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1_000);
+    return () => clearInterval(timer);
+  }, [waiting]);
+
   async function forge() {
     if (!contracts || !account) return;
     const c = contracts;
@@ -151,7 +164,7 @@ export function Forge({ onPendingChange }: { onPendingChange?: (pending: boolean
       const view = await loadItemView(c.items, tokenId, Number(rarity) as Rarity);
       setResult({ ...view, forgeHash: forgeTxHash, mintHash });
       setPending(false);
-      txlog.add(`Acuñación del objeto #${tokenId.toString()}`, mintHash);
+      if (mintHash) txlog.add(`Acuñación del objeto #${tokenId.toString()}`, mintHash);
       setNotice({ kind: "ok", text: `¡Forjaste el objeto #${tokenId.toString()}!` });
       refreshBalance().catch(() => undefined);
     };
@@ -163,6 +176,7 @@ export function Forge({ onPendingChange }: { onPendingChange?: (pending: boolean
 
     setResult(null);
     setForgeHash(null);
+    const ownedBefore = new Set((await fetchOwnedIds(c.items, account).catch(() => [])).map((x) => x.toString()));
     const sent = await runTx(FORGE_LABEL, async () => {
       const tx = await c.items.forge();
       forgeTxHash = tx.hash;
@@ -183,10 +197,18 @@ export function Forge({ onPendingChange }: { onPendingChange?: (pending: boolean
       pollRef.current = setInterval(async () => {
         if (settled) return;
         try {
-          const minted = (await c.items.queryFilter(filter, forgeBlock)) as EventLog[];
+          const minted = (await queryRecentFilter(c.items, filter, forgeBlock)) as EventLog[];
           if (minted.length > 0) {
             const ev = minted[minted.length - 1];
             await onForged(ev.args.tokenId as bigint, ev.args.rarity as bigint, ev.transactionHash);
+            return;
+          }
+          // Fallback if the wallet RPC fails or delays eth_getLogs: detect new tokenId from storage.
+          const currentIds = await fetchOwnedIds(c.items, account);
+          const newId = currentIds.find((tid) => !ownedBefore.has(tid.toString()));
+          if (newId !== undefined) {
+            const rarity = (await c.items.rarityOf(newId)) as bigint;
+            await onForged(newId, rarity, "");
             return;
           }
           if (id === null || !((await c.items.isRefundable(id)) as boolean)) return;
@@ -277,7 +299,12 @@ export function Forge({ onPendingChange }: { onPendingChange?: (pending: boolean
                   ? "Aprobando 10 RUNE..."
                   : "El yunque espera."}
             </p>
-            {waiting && <p className="muted small">Puedes salir de la forja: te avisaremos cuando esté listo.</p>}
+            {waiting && (
+              <p className="muted small">
+                Tiempo transcurrido: {formatDuration(elapsedSec)} · Chainlink VRF suele tardar ~30–90 s (3
+                confirmaciones). Puedes salir de la forja: te avisaremos cuando esté listo.
+              </p>
+            )}
           </>
         )}
       </div>
@@ -326,7 +353,7 @@ export function Forge({ onPendingChange }: { onPendingChange?: (pending: boolean
             Forja: <TxLink hash={forgeHash} />
           </li>
         )}
-        {result && (
+        {result?.mintHash && (
           <li>
             Acuñación: <TxLink hash={result.mintHash} />
           </li>
