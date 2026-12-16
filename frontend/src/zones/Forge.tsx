@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ContractEventPayload, DeferredTopicFilter, EventLog } from "ethers";
-import { ADDRESSES, DEPLOY_BLOCK } from "../config";
+import { ADDRESSES, DEPLOY_BLOCK, RARITY_KEYS } from "../config";
 import { useWallet, type Contracts } from "../lib/wallet";
 import { useTxLog } from "../lib/txlog";
 import { formatDuration, formatRune } from "../lib/format";
 import { fetchOwnedIds, loadItemView, queryRecentFilter, type ItemView } from "../lib/data";
-import { RARITY_KEY, type Rarity } from "../lib/rarity";
-import { ItemThumb, RarityText, TxLink, asset, itemName } from "../ui";
+import { loadItemMeta, type ItemMeta } from "../lib/metadata";
+import { RARITY_KEY, RARITY_LABEL, type Rarity } from "../lib/rarity";
+import { ItemThumb, Loading, RarityText, TxLink, asset, itemName } from "../ui";
 
 interface Revealed extends ItemView {
   forgeHash: string;
@@ -24,6 +25,19 @@ interface FailedForge {
 const APPROVE_LABEL = "Aprobando 10 RUNE...";
 const FORGE_LABEL = "Forjando...";
 const REFUND_LABEL = "Recuperando 10 RUNE...";
+
+const RARITY_TIERS: { rarity: Rarity; key: (typeof RARITY_KEYS)[number]; chance: string }[] = [
+  { rarity: 0, key: "common", chance: "60% prob." },
+  { rarity: 1, key: "rare", chance: "25% prob." },
+  { rarity: 2, key: "epic", chance: "12% prob." },
+  { rarity: 3, key: "legendary", chance: "3% prob." },
+];
+
+interface CatalogEntry extends ItemMeta {
+  rarity: Rarity;
+  key: string;
+  chance: string;
+}
 // How often a pending forge is checked on-chain: ItemForged logs since the forge block, then
 // isRefundable. Both are free reads. The contract.on listener alone is not enough: with
 // MetaMask it relies on node-side filters that can expire silently, so the event is missed.
@@ -57,6 +71,9 @@ export function Forge({ onPendingChange }: { onPendingChange?: (pending: boolean
   const [cost, setCost] = useState<bigint | null>(null);
   const [allowance, setAllowance] = useState<bigint | null>(null);
   const [failed, setFailed] = useState<FailedForge[]>([]);
+  const [showCatalog, setShowCatalog] = useState(false);
+  const [catalog, setCatalog] = useState<CatalogEntry[] | null>(null);
+  const [catalogLoading, setCatalogLoading] = useState(false);
   const listenerRef = useRef<Listener | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -258,6 +275,27 @@ export function Forge({ onPendingChange }: { onPendingChange?: (pending: boolean
     setNotice({ kind: "ok", text: "Recuperaste tus 10 RUNE." });
   }
 
+  async function toggleCatalog() {
+    const next = !showCatalog;
+    setShowCatalog(next);
+    if (!next || catalog || catalogLoading || !contracts) return;
+    setCatalogLoading(true);
+    try {
+      const baseURI = (await contracts.items.baseURI()) as string;
+      const entries = await Promise.all(
+        RARITY_TIERS.map(async (tier) => {
+          const meta = await loadItemMeta(`${baseURI}${tier.key}.json`, tier.rarity);
+          return { ...meta, ...tier };
+        }),
+      );
+      setCatalog(entries);
+    } catch {
+      setNotice({ kind: "error", text: "No se pudo cargar el catálogo de rarezas desde IPFS." });
+    } finally {
+      setCatalogLoading(false);
+    }
+  }
+
   const approving = busy === APPROVE_LABEL;
   const hammering = busy === FORGE_LABEL || waiting;
   const disabled = busy !== null || waiting;
@@ -330,6 +368,41 @@ export function Forge({ onPendingChange }: { onPendingChange?: (pending: boolean
                 ? "Forjar (10 RUNE)"
                 : "Aprobar y forjar (10 RUNE)"}
       </button>
+
+      <div className="block-head">
+        <span className="muted small">Rareza decidida al azar por Chainlink VRF.</span>
+        <button type="button" className="btn ghost small" onClick={toggleCatalog}>
+          {showCatalog ? "Ocultar posibles objetos" : "Ver posibles objetos"}
+        </button>
+      </div>
+
+      {showCatalog && (
+        <section className="panel-block">
+          <h3>Catálogo de la Forja (IPFS)</h3>
+          {catalogLoading || !catalog ? (
+            <Loading text="Consultando metadatos en IPFS..." />
+          ) : (
+            <div className="item-grid">
+              {catalog.map((entry) => (
+                <div key={entry.key} className={`item-card r-${entry.key}`}>
+                  <div className="item-pick">
+                    {entry.imageUrl ? (
+                      <img className="thumb" src={entry.imageUrl} alt={entry.name ?? RARITY_LABEL[entry.rarity]} loading="lazy" />
+                    ) : (
+                      <div className="thumb empty">?</div>
+                    )}
+                    <span className="item-name">{entry.name ?? `Objeto ${RARITY_LABEL[entry.rarity]}`}</span>
+                    <RarityText rarity={entry.rarity} />
+                  </div>
+                  <div className="item-foot">
+                    <span className="tag">{entry.chance}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {failed.length > 0 && (
         <div className="forge-failed" role="alert">
