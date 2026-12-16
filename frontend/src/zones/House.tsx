@@ -121,7 +121,7 @@ function Inventory() {
     try {
       const [ids, listings] = await Promise.all([
         fetchOwnedIds(contracts.items, account),
-        fetchListings(contracts.marketplace),
+        fetchListings(contracts.marketplace, contracts.items),
       ]);
       const listed = new Set(listings.map((l) => l.tokenId.toString()));
       const views = await Promise.all(ids.map((id) => loadItemView(contracts.items, id)));

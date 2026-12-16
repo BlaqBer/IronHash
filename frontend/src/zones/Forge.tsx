@@ -4,7 +4,7 @@ import { ADDRESSES, DEPLOY_BLOCK } from "../config";
 import { useWallet, type Contracts } from "../lib/wallet";
 import { useTxLog } from "../lib/txlog";
 import { formatRune } from "../lib/format";
-import { loadItemView, type ItemView } from "../lib/data";
+import { loadItemView, queryRecentFilter, type ItemView } from "../lib/data";
 import { RARITY_KEY, type Rarity } from "../lib/rarity";
 import { ItemThumb, RarityText, TxLink, asset, itemName } from "../ui";
 
@@ -90,7 +90,8 @@ export function Forge({ onPendingChange }: { onPendingChange?: (pending: boolean
     if (!contracts || !account) return;
     let cancelled = false;
     (async () => {
-      const logs = await contracts.items.queryFilter(
+      const logs = await queryRecentFilter(
+        contracts.items,
         contracts.items.filters.ForgeRequested(null, account),
         DEPLOY_BLOCK,
       );

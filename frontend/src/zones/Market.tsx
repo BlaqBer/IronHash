@@ -32,7 +32,7 @@ export function Market() {
     setLoading(true);
     try {
       const [raw, owned] = await Promise.all([
-        fetchListings(contracts.marketplace),
+        fetchListings(contracts.marketplace, contracts.items),
         fetchOwnedIds(contracts.items, account),
       ]);
       const rows = await Promise.all(
