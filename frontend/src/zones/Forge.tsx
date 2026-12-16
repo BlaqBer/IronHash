@@ -161,8 +161,18 @@ export function Forge({ onPendingChange }: { onPendingChange?: (pending: boolean
       if (settled) return;
       settled = true;
       stopListening();
-      const view = await loadItemView(c.items, tokenId, Number(rarity) as Rarity);
-      setResult({ ...view, forgeHash: forgeTxHash, mintHash });
+      try {
+        const view = await loadItemView(c.items, tokenId, Number(rarity) as Rarity);
+        setResult({ ...view, forgeHash: forgeTxHash, mintHash });
+      } catch {
+        setResult({
+          tokenId,
+          tokenUri: "",
+          rarity: Number(rarity) as Rarity,
+          forgeHash: forgeTxHash,
+          mintHash,
+        });
+      }
       setPending(false);
       if (mintHash) txlog.add(`Acuñación del objeto #${tokenId.toString()}`, mintHash);
       setNotice({ kind: "ok", text: `¡Forjaste el objeto #${tokenId.toString()}!` });
@@ -197,7 +207,7 @@ export function Forge({ onPendingChange }: { onPendingChange?: (pending: boolean
       pollRef.current = setInterval(async () => {
         if (settled) return;
         try {
-          const minted = (await queryRecentFilter(c.items, filter, forgeBlock)) as EventLog[];
+          const minted = (await queryRecentFilter(c.items, filter, forgeBlock).catch(() => [])) as EventLog[];
           if (minted.length > 0) {
             const ev = minted[minted.length - 1];
             await onForged(ev.args.tokenId as bigint, ev.args.rarity as bigint, ev.transactionHash);
