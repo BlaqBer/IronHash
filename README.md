@@ -32,6 +32,13 @@
 
 ---
 
+## 🖼️ Presentación Informativa del proyecto
+
+https://blaqber.github.io/PresentacionIronHash/Diapppostivias-Defensa-Blockchain.html
+
+---
+
+
 ## 🏰 Las 4 Zonas de la dApp
 
 | Zona | Función Principal |
